@@ -1,0 +1,1805 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>K2 表盘工具</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#171a21; --card2:#1d212a; --line:#2a2f3a;
+    --text:#e8ecf3; --dim:#8b94a7; --accent:#4da3ff; --ok:#35c07a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Noto Sans SC","PingFang SC",system-ui,sans-serif}
+  body{padding:calc(8px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
+  h1{font-size:16px;font-weight:600;margin:4px 0 2px;letter-spacing:.02em}
+  .sub{color:var(--dim);font-size:12px;margin-bottom:10px}
+  .stage{position:relative;overflow:hidden;padding:0;touch-action:pan-y}
+  .stage-track{display:flex;width:200%;transition:transform .26s ease;will-change:transform}
+  .stage-page{width:50%;display:flex;justify-content:center;padding:8px 0 6px}
+  #stage-startup{width:min(72vw,300px);height:auto;aspect-ratio:1/1;border-radius:6px;
+    background:#000;border:1px solid var(--line)}
+  .stage-dots{display:flex;gap:6px;justify-content:center;padding:2px 0 6px}
+  .stage-dots i{width:6px;height:6px;border-radius:50%;background:var(--line);transition:background .2s}
+  .stage-dots i.on{background:#4f8cff}
+  #preview{width:min(72vw,300px);height:auto;aspect-ratio:1/1;border-radius:6px;
+    border:1px solid var(--line);background:#000;image-rendering:pixelated;touch-action:none}
+  .stage .tag{position:absolute;right:0;top:8px;font-size:10px;color:var(--dim)}
+  .hint{text-align:center;color:var(--dim);font-size:11px;margin:2px 0 10px}
+  .tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;background:var(--card);
+    padding:4px;border-radius:10px;margin-bottom:12px}
+  .tabs button{appearance:none;border:0;background:transparent;color:var(--dim);
+    padding:9px 0;border-radius:8px;font-size:13px;font-weight:500}
+  .tabs button.on{background:var(--card2);color:var(--text)}
+  .panel{display:none}
+  .panel.on{display:block}
+  .row{display:flex;align-items:center;gap:10px;padding:9px 10px;background:var(--card);
+    border-radius:8px;margin-bottom:6px;border:1px solid transparent}
+  .row.sel{border-color:var(--accent)}
+  .row .name{flex:1;font-size:13px}
+  .row .meta{color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .row .edit{flex:0 0 auto;padding:6px 11px;border-radius:7px;border:1px solid var(--line);
+    background:var(--card2);color:var(--text);font-size:12px;line-height:1}
+  .row .edit.hot{border-color:var(--accent);color:#fff;background:rgba(77,163,255,.18)}
+  .sw{position:relative;width:38px;height:22px;flex:0 0 auto}
+  .sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0}
+  .sw i{position:absolute;inset:0;background:#333a47;border-radius:11px;transition:.15s}
+  .sw i::after{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;
+    background:#fff;border-radius:50%;transition:.15s}
+  .sw input:checked + i{background:var(--accent)}
+  .sw input:checked + i::after{transform:translateX(16px)}
+  .card{background:var(--card);border-radius:10px;padding:12px;margin-bottom:10px}
+  .card h2{font-size:12px;color:var(--dim);font-weight:500;margin:0 0 10px;letter-spacing:.04em}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  label.f{display:block;font-size:11px;color:var(--dim);margin-bottom:4px}
+  input[type=number],select{width:100%;background:var(--card2);color:var(--text);border:1px solid var(--line);
+    border-radius:7px;padding:8px;font-size:14px;font-variant-numeric:tabular-nums}
+  input[type=color]{width:100%;height:36px;background:var(--card2);border:1px solid var(--line);border-radius:7px;padding:2px}
+  .btn{display:block;width:100%;padding:12px;border-radius:9px;border:1px solid var(--line);
+    background:var(--card2);color:var(--text);font-size:14px;font-weight:500;margin-top:8px}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#08111f}
+  .btn:active{opacity:.8}
+  .note{color:var(--dim);font-size:11px;line-height:1.6;margin:10px 2px 0}
+  .file{display:block;width:100%;padding:11px;border:1px dashed var(--line);border-radius:9px;
+    text-align:center;color:var(--dim);font-size:13px;background:var(--card)}
+  .file input{display:none}
+  .seg{display:flex;gap:6px;margin-top:8px}
+  .seg button{flex:1;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--text);font-size:12px}
+  /* 元素编辑面板：固定在底部浮出，任何屏幕高度都能看到 */
+  #editor{position:fixed;left:0;right:0;bottom:0;z-index:8;display:none;
+    margin:0;background:var(--card);border-top:1px solid var(--line);
+    border-radius:14px 14px 0 0;padding:10px 14px calc(14px + env(safe-area-inset-bottom));
+    box-shadow:0 -10px 30px rgba(0,0,0,.6);max-height:62vh;overflow:auto;
+    -webkit-overflow-scrolling:touch}
+  #editor.on{display:block}
+  .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  @media (max-width:344px){.g3{grid-template-columns:1fr 1fr}}
+  #editor-head{display:flex;align-items:center;margin-bottom:8px}
+  #editor-head h2{flex:1;margin:0;font-size:12px;color:var(--dim);font-weight:500}
+  #editor-close{width:auto;margin:0;padding:5px 12px;font-size:12px;border-radius:13px;
+    border:1px solid var(--line);background:var(--card2);color:var(--text)}
+  .sw i{position:absolute;top:0;right:0;bottom:0;left:0;background:#333a47;border-radius:11px;transition:.15s}
+  .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);
+    background:#222834;color:#fff;padding:9px 14px;border-radius:8px;font-size:12px;opacity:0;
+    pointer-events:none;transition:.2s;z-index:9}
+  .toast.on{opacity:1}
+</style>
+</head>
+<body>
+<h1>K2 表盘工具</h1>
+<div class="sub">只改官方 17 个元素，导出 .pic 与背景图，回 Windows 烧录</div>
+
+<div class="stage" id="stage">
+  <div class="stage-track" id="stage-track">
+    <div class="stage-page"><canvas id="preview" width="240" height="240"></canvas></div>
+    <div class="stage-page"><canvas id="stage-startup" width="235" height="235"></canvas></div>
+  </div>
+</div>
+<div class="stage-dots" id="stage-dots"><i class="on"></i><i></i></div>
+<div class="hint">左右滑动切换「表盘 / 开机画面」 · 点选元素后可拖动</div>
+
+<div class="tabs">
+  <button data-tab="el" class="on">元素</button>
+  <button data-tab="bg">背景</button>
+  <button data-tab="out">导出</button>
+  <button data-tab="dev" id="tab-dev" hidden>设备</button>
+</div>
+
+<!-- 元素 -->
+<section class="panel on" id="p-el">
+  <div id="list"></div>
+</section>
+
+<!-- 背景 -->
+<section class="panel" id="p-bg">
+  <div class="card">
+    <h2>背景 240 × 240</h2>
+    <canvas id="bgview" width="240" height="240" style="width:100%;aspect-ratio:1/1;border-radius:8px;border:1px solid var(--line);background:#000;touch-action:none"></canvas>
+    <label class="file" style="margin-top:10px">选择图片
+      <input type="file" id="bg-file" accept="image/*">
+    </label>
+    <div class="seg">
+      <button id="bg-cover">铺满裁剪</button>
+      <button id="bg-contain">完整留边</button>
+      <button id="bg-reset">复位</button>
+    </div>
+    <div class="grid" style="margin-top:8px">
+      <div><label class="f">底色</label><input type="color" id="bg-color" value="#101820"></div>
+      <div><label class="f">图片缩放</label><input type="number" id="bg-scale" step="0.05" min="0.2" max="4" value="1"></div>
+    </div>
+  </div>
+  <p class="note">图片拖动可调整位置。设备端为 RGB565，导出会做颜色量化。</p>
+  <div class="card">
+    <h2>开机图案 235 × 235</h2>
+    <canvas id="sp-view" width="235" height="235" style="width:100%;aspect-ratio:1/1;border-radius:8px;border:1px solid var(--line);background:#000;touch-action:none"></canvas>
+    <label class="file" style="margin-top:10px">选择图片（自动缩放到 235 × 235）
+      <input type="file" id="sp-file" accept="image/*">
+    </label>
+    <div class="seg">
+      <button id="sp-cover">铺满裁剪</button>
+      <button id="sp-contain">完整留边</button>
+      <button id="sp-preview">全屏预览</button>
+      <button id="sp-clear">清除</button>
+    </div>
+    <div class="grid" style="margin-top:8px">
+      <div><label class="f">图片缩放</label><input type="number" id="sp-scale" step="0.05" min="0.2" max="4" value="1"></div>
+    </div>
+    <p class="note" id="sp-state">未导入：一键写入会跳过开机图案</p>
+  </div>
+</section>
+
+<!-- 导出 -->
+<section class="panel" id="p-out">
+  <div class="card">
+    <h2>导入表盘（参数 + 图片）</h2>
+    <label class="file">导入参数 .pic（400 字节）
+      <input type="file" id="pic-file" accept="*/*">
+    </label>
+    <label class="file" style="margin-top:8px">导入图片 .bmp / .k2img（240×240）
+      <input type="file" id="bg-import" accept="*/*">
+    </label>
+    <p class="note">官方表盘由两份文件组成：参数文件 .pic（坐标、字号、颜色、小数位）和背景图片 .bmp（240×240），分别烧录。这里导入 .pic 套用全部参数并保留未识别的 5 条记录与保留字节；导入 .bmp 或设备原始 .k2img（115208 字节）套用背景图。</p>
+    <label class="file" style="margin-top:8px">导入开机图案 .k2startup / 图片（235×235）
+      <input type="file" id="sp-import" accept="*/*">
+    </label>
+  </div>
+  <div class="card">
+    <h2>导出</h2>
+    <button class="btn primary" id="dl-pic">下载表盘参数 .pic（400B）</button>
+    <button class="btn" id="dl-img">下载背景 .k2img（115208B）</button>
+    <button class="btn" id="dl-bmp">下载背景 .bmp（240×240）</button>
+  </div>
+  <p class="note">烧录：按住 DFU 键上电进 DFU → 官方软件先烧图片、再烧参数 → 设置 → 主题屏开关 → 打开。</p>
+</section>
+
+<div id="sp-preview-layer" style="display:none;position:fixed;inset:0;z-index:99;background:#000;align-items:center;justify-content:center;flex-direction:column;gap:14px">
+  <canvas id="sp-preview-canvas" width="470" height="470" style="width:86vw;max-width:520px;aspect-ratio:1/1;image-rendering:pixelated;border-radius:14px"></canvas>
+  <p style="color:#8a929c;font-size:13px;margin:0">开机画面模拟（235 × 235）· 点任意处关闭</p>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- 设备（仅 App 内 WebView 显示） -->
+<section class="panel" id="p-dev">
+  <div class="card">
+    <h2>K2 直连</h2>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span id="dev-state" style="flex:1;font-size:13px">未连接</span>
+      <button class="btn" id="dev-connect" style="width:auto;margin:0;padding:9px 16px">连接</button>
+    </div>
+    <p class="note" id="dev-desc" style="white-space:pre-wrap">用 OTG 线接电表，再点连接；会弹 USB 授权。</p>
+    <p id="dev-err" style="display:none;color:#ff5c5c;font-size:13px;margin:6px 0 0;font-weight:500">该模式搜索失败</p>
+    <details id="dev-adv" style="margin-top:10px">
+      <summary style="font-size:13px;opacity:.85">高级 / 诊断</summary>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0">
+        <input type="checkbox" id="dev-auto" style="width:auto;margin:0"> 插入 K2 后自动连接
+      </label>
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <div style="flex:1">
+          <label class="f">传输通道</label>
+          <select id="dev-mode">
+            <option value="0">自动（逐个探测）</option>
+            <option value="3">SET_REPORT 输出报告</option>
+            <option value="4">SET_REPORT 特性报告</option>
+            <option value="1">OUT 端点 bulkTransfer</option>
+            <option value="2">OUT 端点 UsbRequest</option>
+            <option value="5">厂商控制请求</option>
+            <option value="7">全通道扫描（一次跑完，只诊断不写盘）</option>
+            <option value="20">单包探测 · 握手 cmd3</option>
+            <option value="21">单包探测 · 重置日志 cmd0x16</option>
+            <option value="22">单包探测 · 开批次 cmd5</option>
+            <option value="23">单包探测 · 关批次 cmd4</option>
+            <option value="24">单包探测 · 结束会话 cmd0x17</option>
+          </select>
+        </div>
+        <div style="flex:1">
+          <label class="f">帧格式</label>
+          <select id="dev-prefix">
+            <option value="-1">自动（65→64）</option>
+            <option value="1">65 字节（ID0+帧）</option>
+            <option value="0">64 字节裸帧</option>
+          </select>
+        </div>
+      </div>
+      <p class="note" id="dev-diag" style="white-space:pre-wrap;max-height:220px;overflow:auto;font-size:11px;opacity:.8"></p>
+      <div style="display:flex;gap:8px">
+        <button class="btn" id="dev-probe" style="font-size:13px;margin:0">检查 USB 状态</button>
+        <button class="btn" id="dev-copy" style="font-size:13px;margin:0">复制诊断</button>
+        <button class="btn" id="dev-diary" style="font-size:13px;margin:0">日记</button>
+      </div>
+      <pre id="dev-diary-box" style="display:none;white-space:pre-wrap;max-height:260px;overflow:auto;font-size:11px;opacity:.85;background:rgba(0,0,0,.25);padding:8px;border-radius:8px;margin-top:8px"></pre>
+      <div id="dev-diary-actions" style="display:none;gap:8px;margin-top:8px">
+        <button class="btn" id="dev-diary-copy" style="font-size:13px;margin:0">复制全部日记</button>
+        <button class="btn" id="dev-diary-clear" style="font-size:13px;margin:0">清空日记</button>
+      </div>
+    </details>
+  </div>
+  <div class="card">
+    <h2>读写</h2>
+    <button class="btn" id="dev-read">读取设备当前表盘</button>
+    <button class="btn primary" id="dev-write-all">一键写入（参数 + 背景 + 开机图）</button>
+    <button class="btn" id="dev-write">只写表盘参数</button>
+    <button class="btn" id="dev-write-bg">写入背景图</button>
+    <button class="btn" id="dev-write-sp">写入开机图案</button>
+    <button class="btn" id="dev-rebuild" style="font-size:13px">重建会话（不拔线重握手）</button>
+    <p class="note" id="dev-progress"></p>
+
+    <div id="wp" style="display:none;margin-top:6px;padding:10px;border-radius:10px;background:rgba(255,255,255,.04)">
+      <div style="display:flex;align-items:baseline;gap:8px;font-size:12.5px">
+        <span id="wp-title" style="flex:1;font-weight:600">写入</span>
+        <span id="wp-pct" style="font-variant-numeric:tabular-nums;opacity:.9">0%</span>
+      </div>
+      <div style="height:10px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;margin:7px 0 8px">
+        <div id="wp-bar" style="height:100%;width:0;background:#4f8cff;transition:width .12s ease"></div>
+      </div>
+      <div id="wp-meta" style="font-size:11.5px;line-height:1.6;opacity:.85;white-space:pre-wrap;font-variant-numeric:tabular-nums"></div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn" id="wp-diary" style="font-size:12.5px;margin:0;width:auto;padding:7px 12px">看本次日记</button>
+        <button class="btn" id="wp-hide" style="font-size:12.5px;margin:0;width:auto;padding:7px 12px">收起</button>
+      </div>
+      <pre id="wp-log" style="display:none;white-space:pre-wrap;max-height:200px;overflow:auto;font-size:11px;opacity:.85;background:rgba(0,0,0,.25);padding:8px;border-radius:8px;margin-top:8px"></pre>
+    </div>
+    <p class="note">「一键写入」把参数和背景在同一个会话里连着烧完，进度条合成一条；也可以单独只写其中一项。写入前会自动把原扇区读两遍并存备份，读回比对不一致会报地址并中止。</p>
+    <p class="note">「检查 USB 状态」只能证明系统枚举到设备、拿到了权限，不能证明固件肯收写入。<br>要烧录必须进 DFU：按住 K2 的减号键不放，再插 OTG 上电，屏幕显示 DFU 后再点「连接」。<br>0.21.13 起握手能拿到 ACK 2（设备回版本 6.0），写入走标准 ACK 时序；若握手不通会自动降级为跳过握手/推流并提示。<br>默认「自动 + 自动」＝ OUT 端点 64B 裸帧，这是官方那条路的等价写法。</p>
+  </div>
+</section>
+
+<!-- 元素编辑面板（底部浮层） -->
+<div id="editor">
+  <div id="editor-head">
+    <h2 id="editor-title">元素</h2>
+    <button id="editor-close" type="button">收起</button>
+  </div>
+  <div class="grid g3">
+    <div><label class="f">X</label><input type="number" id="in-x" step="1"></div>
+    <div><label class="f">顶部 Y</label><input type="number" id="in-y" step="1"></div>
+    <div><label class="f">字号</label><select id="in-font"></select></div>
+    <div id="precision-wrap"><label class="f">小数位</label><select id="in-precision"></select></div>
+    <div><label class="f">颜色</label><input type="color" id="in-color"></div>
+    <div><label class="f">不透明度</label><input type="number" id="in-alpha" min="0" max="255" step="1"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+const MAGIC = 0xa55aa55a;
+const PIC_SIZE = 400;
+const FONT_HEIGHTS = [11, 16, 21, 27, 40, 46, 58];
+const FONT_NAMES = ['S7','M12','D15','D18','D28','Bh36','D36'];
+const ELEMENTS = [
+  {key:'voltage',name:'电压',sample:'5.12'},
+  {key:'current',name:'电流',sample:'1.23'},
+  {key:'power',  name:'功率',sample:'6.30'},
+  {key:'time',   name:'时间',sample:'12:00'},
+  {key:'dp',     name:'D+',  sample:'0.51'},
+  {key:'dn',     name:'D-',  sample:'0.02'},
+  {key:'temp',   name:'温度',sample:'31C'},
+  {key:'pd',     name:'PD',  sample:'PD'},
+  {key:'qc',     name:'QC',  sample:'QC'},
+  {key:'cc1',    name:'CC1', sample:'CC1'},
+  {key:'cc2',    name:'CC2', sample:'CC2'},
+  {key:'version',name:'版本',sample:'v5.8'},
+  {key:'fps',    name:'FPS', sample:'60'},
+  {key:'arrow',  name:'箭头',sample:'>'},
+  {key:'rotate', name:'旋转',sample:'R'},
+  {key:'wh',     name:'Wh',  sample:'1.23'},
+  {key:'pdtitle',name:'PD标题',sample:'PDO'},
+];
+const PRECISION_FIELDS = {0:[0,2,7],1:[1,2,7],2:[2,3,7],4:[3,2,3],5:[4,2,3],9:[5,2,3],10:[6,2,3],15:[7,3,7]};
+const isIcon = i => i === 13 || i === 14;
+
+/* ---------- 状态 ---------- */
+const DEFAULT_LAYOUT = {
+  voltage: {enabled:true,  x:60, top:58,  font:4, color:0xffffffff, precision:2},
+  current: {enabled:true,  x:60, top:112, font:3, color:0xffffffff, precision:2},
+  power:   {enabled:true,  x:60, top:152, font:2, color:0xff66cfff, precision:3},
+};
+
+function freshState(){
+  return {
+    els: ELEMENTS.map((e,i) => {
+      const d = DEFAULT_LAYOUT[e.key] || {};
+      return {
+        index:i, key:e.key, name:e.name, sample:e.sample,
+        enabled: !!d.enabled,
+        x: (d.x == null ? 8 : d.x), top: (d.top == null ? 8 + i*12 : d.top),
+        font: (d.font == null ? 2 : d.font),
+        color: (d.color == null ? 0xffffffff : d.color),
+        precision: (d.precision == null ? (PRECISION_FIELDS[i] ? PRECISION_FIELDS[i][1] : 0) : d.precision),
+        _rect:null,
+      };
+    }),
+    bg: {color:'#101820', img:null, src:null, canvas:null, rgba:null, dirty:false, scale:1, ox:0, oy:0, mode:'cover'},
+    base:null,
+    selected:0,
+  };
+}
+let S = freshState();
+
+/* ---------- 工具 ---------- */
+const $ = s => document.querySelector(s);
+const pv = $('#preview'), pctx = pv.getContext('2d');
+const bgv = $('#bgview'), bgctx = bgv.getContext('2d');
+let toastTimer = 0;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('on'), 1600);
+}
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+function rgba(c){ return `rgba(${(c>>>16)&255},${(c>>>8)&255},${c&255},${((c>>>24)&255)/255})`; }
+function hexToArgb(hex, alpha){
+  const n = parseInt(hex.slice(1),16);
+  return ((alpha & 255) << 24 | ((n>>16)&255) << 16 | ((n>>8)&255) << 8 | (n&255)) >>> 0;
+}
+
+/* ---------- 渲染 ---------- */
+function drawBackground(ctx){
+  const b = S.bg;
+  ctx.fillStyle = b.color || '#000';
+  ctx.fillRect(0,0,240,240);
+  if (!b.img) return;
+  const img = b.img;
+  const base = b.mode === 'cover'
+    ? Math.max(240/img.width, 240/img.height)
+    : Math.min(240/img.width, 240/img.height);
+  const sc = base * (b.scale || 1);
+  const w = img.width * sc, h = img.height * sc;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, (240-w)/2 + b.ox, (240-h)/2 + b.oy, w, h);
+}
+
+/* 设备点阵字体度量：以官方软件预览反标定
+   数字/字母：字形高 0.717*size、字形宽 0.391*size、步进 0.537*size
+   窄符号（. : 空格 /）：步进仅 0.38*步进，字形按原比例
+   浏览器 monospace 更宽、步进更大且全等宽，逐字符重排后与设备对齐 */
+const DIAL_METRICS = { glyphH:0.717, glyphW:0.391, advance:0.537, narrow:0.38 };
+const DIAL_NARROW = '. :/|,';
+const DIAL_FONT = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+function drawDialText(ctx, text, x, y, size){
+  const adv = DIAL_METRICS.advance * size;
+  const gw  = DIAL_METRICS.glyphW  * size;
+  ctx.save();
+  ctx.font = `${size}px ${DIAL_FONT}`;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  const chars = Array.from(text);
+  let pen = x;
+  for (let i = 0; i < chars.length; i++){
+    const ch = chars[i];
+    const narrow = DIAL_NARROW.indexOf(ch) >= 0;
+    const cell = narrow ? adv * DIAL_METRICS.narrow : adv;
+    const m = ctx.measureText(ch);
+    const inkW = ((m.actualBoundingBoxLeft || 0) + (m.actualBoundingBoxRight || 0)) || m.width || cell;
+    const inkL = m.actualBoundingBoxLeft || 0;
+    const target = narrow ? Math.min(gw, inkW) : gw;
+    const sx = Math.min(1, target / inkW);       // 只压缩不拉伸
+    const cellX = pen + (cell - target) / 2;
+    ctx.save();
+    ctx.translate(cellX + inkL * sx, y);
+    ctx.scale(sx, 1);
+    ctx.fillText(ch, 0, 0);
+    ctx.restore();
+    pen += cell;
+  }
+  ctx.restore();
+  return { w: pen - x };
+}
+
+function renderPreview(){
+  drawBackground(pctx);
+  pctx.textBaseline = 'top';
+  for (const el of S.els){
+    el._rect = null;
+    if (!el.enabled) continue;
+    const h = isIcon(el.index) ? 16 : (FONT_HEIGHTS[el.font] == null ? 11 : FONT_HEIGHTS[el.font]);
+    pctx.fillStyle = rgba(el.color);
+    const drawn = drawDialText(pctx, el.sample, el.x, el.top, h);
+    const w = Math.max(6, drawn.w);
+    el._rect = {x:el.x, y:el.top, w, h};
+    if (el.index === S.selected){
+      pctx.save();
+      pctx.strokeStyle = '#4da3ff';
+      pctx.lineWidth = 1;
+      pctx.setLineDash([3,3]);
+      pctx.strokeRect(el.x-2.5, el.top-2.5, w+5, h+5);
+      pctx.restore();
+    }
+  }
+}
+
+function renderBgView(){
+  drawBackground(bgctx);
+}
+
+let editorOpen = false;
+
+function renderList(){
+  const box = $('#list');
+  box.innerHTML = '';
+  S.els.forEach(el => {
+    const row = document.createElement('div');
+    row.className = 'row' + (el.index === S.selected ? ' sel' : '');
+    row.innerHTML = `
+      <span class="sw"><input type="checkbox" ${el.enabled?'checked':''}><i></i></span>
+      <span class="name">${el.name}</span>
+      <span class="meta">${FONT_NAMES[el.font]||'-'} · ${el.x},${el.top}</span>
+      <button class="edit${el.index === S.selected && editorOpen ? ' hot' : ''}" type="button">修改</button>`;
+    const sw = row.querySelector('.sw');
+    const cb = row.querySelector('input');
+    const editBtn = row.querySelector('.edit');
+
+    // 开关：滑动经过或手指移动过大时不切换，避免误触
+    let downX = null, downY = null;
+    const mark = (x, y) => { downX = x; downY = y; };
+    sw.addEventListener('pointerdown', e => mark(e.clientX, e.clientY));
+    sw.addEventListener('touchstart', e => {
+      const t = e.touches && e.touches[0];
+      if (t) mark(t.clientX, t.clientY);
+    }, {passive:true});
+    sw.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.target === cb) { downX = downY = null; return; }
+      const dx = downX == null ? 0 : Math.abs(e.clientX - downX);
+      const dy = downY == null ? 0 : Math.abs(e.clientY - downY);
+      downX = downY = null;
+      if (dx > 10 || dy > 10) return;
+      el.enabled = !el.enabled;
+      cb.checked = el.enabled;
+      S.selected = el.index;
+      commit();
+      toast(el.name + (el.enabled ? ' 已显示' : ' 已隐藏'));
+    });
+
+    const openEditor = () => {
+      editorOpen = true;
+      S.selected = el.index;
+      commit();
+      setTimeout(() => {
+        const cur = $('#list .row.sel');
+        if (cur && cur.scrollIntoView) cur.scrollIntoView({block:'center'});
+      }, 40);
+    };
+    editBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const bx = editBtn._dx, by = editBtn._dy;
+      editBtn._dx = editBtn._dy = null;
+      if (bx != null && (Math.abs(e.clientX - bx) > 10 || Math.abs(e.clientY - by) > 10)) return;
+      openEditor();
+    });
+    editBtn.addEventListener('pointerdown', e => { editBtn._dx = e.clientX; editBtn._dy = e.clientY; });
+    editBtn.addEventListener('touchstart', e => {
+      const t = e.touches && e.touches[0];
+      if (t) { editBtn._dx = t.clientX; editBtn._dy = t.clientY; }
+    }, {passive:true});
+
+    // 仅“修改”按钮打开抽屉；点行内其他位置不做任何事，避免误触
+    box.appendChild(row);
+  });
+  renderEditor();
+}
+
+function renderEditor(){
+  const el = S.els[S.selected];
+  const ed = $('#editor');
+  if (!el){ ed.classList.remove('on'); return; }
+  if (editorOpen) ed.classList.add('on'); else ed.classList.remove('on');
+  $('#editor-title').textContent = `${el.name} · 第 ${el.index+1} 项`;
+  $('#in-x').value = el.x;
+  $('#in-y').value = el.top;
+  const fontSel = $('#in-font');
+  fontSel.innerHTML = FONT_NAMES.map((n,i)=>`<option value="${i}">${n} · ${FONT_HEIGHTS[i]}px</option>`).join('');
+  fontSel.value = el.font;
+  const pw = $('#precision-wrap');
+  const pf = PRECISION_FIELDS[el.index];
+  if (pf){
+    pw.style.display = '';
+    const sel = $('#in-precision');
+    let html = '';
+    for (let v = pf[1]; v <= pf[2]; v++) html += `<option value="${v}">${v} 位</option>`;
+    sel.innerHTML = html; sel.value = el.precision;
+  } else {
+    pw.style.display = 'none';
+  }
+  $('#in-color').value = '#' + ((el.color & 0xffffff) >>> 0).toString(16).padStart(6,'0');
+  $('#in-alpha').value = (el.color >>> 24) & 255;
+}
+
+/* ---------- 提交 ---------- */
+let saveTimer = 0;
+function commit(){
+  S.bg.ox = S.bg.ox || 0;
+  renderPreview(); renderBgView(); renderList(); scheduleSave();
+}
+function scheduleSave(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      const data = {ver:2, els: S.els.map(({key,name,enabled,x,top,font,color,precision}) =>
+        ({key,name,enabled,x,top,font,color,precision})), bg:{color:S.bg.color,mode:S.bg.mode,scale:S.bg.scale},
+        base: S.base ? Array.from(S.base) : null};
+      localStorage.setItem('k2dial', JSON.stringify(data));
+    } catch(_){}
+  }, 400);
+}
+function loadSaved(){
+  try {
+    const raw = localStorage.getItem('k2dial');
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.els)) return;
+    for (const saved of d.els){
+      const el = S.els.find(e => e.key === saved.key);
+      if (!el) continue;
+      const legacy = d.ver !== 2;
+      const fh = isIcon(el.index) ? 0 : (FONT_HEIGHTS[saved.font|0] == null ? 0 : FONT_HEIGHTS[saved.font|0]);
+      Object.assign(el, {enabled:!!saved.enabled, x:saved.x|0, top:(saved.top|0) - (legacy ? fh : 0),
+        font:saved.font|0, color:saved.color>>>0, precision:saved.precision|0});
+    }
+    if (d.bg){ S.bg.color = d.bg.color || S.bg.color; S.bg.mode = d.bg.mode || 'cover'; S.bg.scale = d.bg.scale || 1; }
+    if (Array.isArray(d.base) && d.base.length === PIC_SIZE) S.base = Uint8Array.from(d.base);
+    $('#bg-color').value = S.bg.color;
+    $('#bg-scale').value = S.bg.scale;
+  } catch(_){}
+}
+
+/* ---------- .pic 编解码 ---------- */
+function decodePic(buf){
+  const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  if (u8.length !== PIC_SIZE) throw new Error(`长度应为 400，实际 ${u8.length}`);
+  const dv = new DataView(u8.buffer, u8.byteOffset, PIC_SIZE);
+  if (dv.getUint32(0,true) !== MAGIC || dv.getUint32(396,true) !== MAGIC)
+    throw new Error('首尾标记不是 0xA55AA55A');
+  const out = ELEMENTS.map((meta,i) => {
+    const o = 4 + i*10;
+    const font = u8[o+9];
+    const y = dv.getInt16(o+6,true);
+    const h = isIcon(i) ? 0 : (FONT_HEIGHTS[font] == null ? 0 : FONT_HEIGHTS[font]);
+    const pf = PRECISION_FIELDS[i];
+    return {...meta, index:i, color:dv.getUint32(o,true), x:dv.getInt16(o+4,true),
+      top: y, h, enabled: u8[o+8] === 1, font,
+      precision: pf ? u8[224 + pf[0]] : 0};
+  });
+  return {els:out};
+}
+
+function encodePic(){
+  const buf = S.base ? Uint8Array.from(S.base) : (() => {
+    const b = new Uint8Array(PIC_SIZE);
+    const dv = new DataView(b.buffer);
+    dv.setUint32(0,MAGIC,true); dv.setUint32(396,MAGIC,true);
+    return b;
+  })();
+  if (buf.length !== PIC_SIZE) throw new Error('基底长度不是 400 字节');
+  const dv = new DataView(buf.buffer);
+  if (dv.getUint32(0,true) !== MAGIC || dv.getUint32(396,true) !== MAGIC)
+    throw new Error('基底首尾标记错误');
+  for (const el of S.els){
+    const i = el.index;
+    if (i > 16) continue;
+    const o = 4 + i*10;
+    if (el.enabled && !isIcon(i) && !(el.font >= 0 && el.font <= 6))
+      throw new Error(`${el.name} 字号无效`);
+    dv.setUint32(o, el.color >>> 0, true);
+    dv.setInt16(o+4, el.x|0, true);
+    dv.setInt16(o+6, el.top|0, true);
+    buf[o+8] = el.enabled ? 1 : 0;
+    if (el.enabled || !isIcon(i)) buf[o+9] = el.font|0;
+    const pf = PRECISION_FIELDS[i];
+    if (pf && el.enabled){
+      const [pos,lo,hi] = pf;
+      const v = el.precision;
+      if (v < lo || v > hi) throw new Error(`${el.name} 小数位应在 ${lo}..${hi}`);
+      buf[224+pos] = v;
+    }
+  }
+  return buf;
+}
+
+function encodeImage(rgbaData, w, h){
+  const out = new Uint8Array(8 + w*h*2);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0,MAGIC,true);
+  for (let i=0,p=4;i<w*h;i++,p+=2){
+    const r = rgbaData[i*4], g = rgbaData[i*4+1], b = rgbaData[i*4+2];
+    dv.setUint16(p, ((r>>3)<<11)|((g>>2)<<5)|(b>>3), true);
+  }
+  dv.setUint32(out.length-4,MAGIC,true);
+  return out;
+}
+
+function encodeBmp(rgbaData, w, h){
+  const row = Math.ceil(w*3/4)*4, size = 54 + row*h;
+  const out = new Uint8Array(size), dv = new DataView(out.buffer);
+  out[0]=0x42; out[1]=0x4d;
+  dv.setUint32(2,size,true); dv.setUint32(10,54,true); dv.setUint32(14,40,true);
+  dv.setInt32(18,w,true); dv.setInt32(22,h,true);
+  dv.setUint16(26,1,true); dv.setUint16(28,24,true);
+  dv.setUint32(34,row*h,true); dv.setInt32(38,2835,true); dv.setInt32(42,2835,true);
+  for (let y=0;y<h;y++){
+    const sy = h-1-y; let p = 54 + y*row;
+    for (let x=0;x<w;x++){
+      const i = (sy*w+x)*4;
+      out[p++]=rgbaData[i+2]; out[p++]=rgbaData[i+1]; out[p++]=rgbaData[i];
+    }
+  }
+  return out;
+}
+
+function backgroundRgba(){
+  if (!S.bg.dirty && S.bg.rgba) return new Uint8ClampedArray(S.bg.rgba);
+  const c = document.createElement('canvas');
+  c.width = 240; c.height = 240;
+  const ctx = c.getContext('2d');
+  drawBackground(ctx);
+  return ctx.getImageData(0,0,240,240).data;
+}
+
+function download(name, bytes, type='application/octet-stream'){
+  const blob = new Blob([bytes], {type});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 3000);
+}
+
+/* ---------- 交互 ---------- */
+const HAS_PE = (typeof window.PointerEvent === 'function');
+function evPoint(canvas, ev){
+  const t = (ev.touches && ev.touches[0]) || (ev.changedTouches && ev.changedTouches[0]) || ev;
+  const r = canvas.getBoundingClientRect();
+  return {x:(t.clientX-r.left)*canvas.width/r.width, y:(t.clientY-r.top)*canvas.height/r.height};
+}
+/* 优先 Pointer Events，老内核回退 touch 事件 */
+function bindDrag(canvas, onStart, onMove, onEnd){
+  if (HAS_PE){
+    canvas.addEventListener('pointerdown', ev => {
+      if (onStart(ev) === false) return;
+      try { canvas.setPointerCapture(ev.pointerId); } catch(_){}
+    });
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onEnd);
+    canvas.addEventListener('pointercancel', onEnd);
+  } else {
+    canvas.addEventListener('touchstart', ev => { onStart(ev); ev.preventDefault(); }, {passive:false});
+    canvas.addEventListener('touchmove', ev => { if (onMove(ev) !== false) ev.preventDefault(); }, {passive:false});
+    canvas.addEventListener('touchend', onEnd);
+    canvas.addEventListener('touchcancel', onEnd);
+  }
+}
+
+let drag = null;
+bindDrag(pv,
+  ev => {
+    const p = evPoint(pv, ev);
+    let hit = null;
+    for (let i = S.els.length-1; i >= 0; i--){
+      const el = S.els[i];
+      if (!el.enabled || !el._rect) continue;
+      const r = el._rect;
+      if (p.x >= r.x-4 && p.x <= r.x+r.w+4 && p.y >= r.y-4 && p.y <= r.y+r.h+4){ hit = el; break; }
+    }
+    if (!hit) return false;
+    S.selected = hit.index;
+    drag = {el:hit, startX:p.x, startY:p.y, x0:hit.x, y0:hit.top};
+    commit();
+    return true;
+  },
+  ev => {
+    if (!drag) return false;
+    const p = evPoint(pv, ev);
+    drag.el.x = Math.round(clamp(drag.x0 + p.x - drag.startX, -40, 240));
+    drag.el.top = Math.round(clamp(drag.y0 + p.y - drag.startY, -20, 250));
+    renderPreview(); renderEditor(); scheduleSave();
+    return true;
+  },
+  () => { drag = null; renderList(); }
+);
+
+let bgDrag = null;
+bindDrag(bgv,
+  ev => {
+    if (!S.bg.img) return false;
+    const p = evPoint(bgv, ev);
+    bgDrag = {x0:p.x, y0:p.y, ox:S.bg.ox, oy:S.bg.oy};
+    return true;
+  },
+  ev => {
+    if (!bgDrag) return false;
+    const p = evPoint(bgv, ev);
+    S.bg.ox = bgDrag.ox + (p.x - bgDrag.x0);
+    S.bg.oy = bgDrag.oy + (p.y - bgDrag.y0);
+    renderBgView();
+    return true;
+  },
+  () => {
+    if (bgDrag) { S.bg.dirty = true; }
+    bgDrag = null; renderPreview(); scheduleSave();
+  }
+);
+
+/* 面板输入 */
+$('#editor-close').addEventListener('click', () => {
+  editorOpen = false;
+  $('#editor').classList.remove('on');
+});
+function refreshSelMeta(){
+  const row = $('#list .row.sel');
+  const el = S.els[S.selected];
+  if (!row || !el) return;
+  const m = row.querySelector('.meta');
+  if (m) m.textContent = (FONT_NAMES[el.font]||'-') + ' · ' + el.x + ',' + el.top;
+}
+$('#in-x').addEventListener('input', e => { const el=S.els[S.selected]; el.x = clamp(+e.target.value||0,-60,300); renderPreview(); refreshSelMeta(); scheduleSave(); });
+$('#in-y').addEventListener('input', e => { const el=S.els[S.selected]; el.top = clamp(+e.target.value||0,-40,300); renderPreview(); refreshSelMeta(); scheduleSave(); });
+$('#in-font').addEventListener('change', e => { const el=S.els[S.selected]; el.font = +e.target.value; commit(); });
+$('#in-precision').addEventListener('change', e => { const el=S.els[S.selected]; el.precision = +e.target.value; commit(); });
+$('#in-color').addEventListener('input', e => { const el=S.els[S.selected]; el.color = hexToArgb(e.target.value, (el.color>>>24)&255); commit(); });
+$('#in-alpha').addEventListener('input', e => { const el=S.els[S.selected]; el.color = hexToArgb('#'+((el.color&0xffffff).toString(16).padStart(6,'0')), clamp(+e.target.value||0,0,255)); commit(); });
+
+/* 背景 */
+function loadImageFile(f, ok, fail){
+  const fr = new FileReader();
+  fr.onload = () => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => fail();
+    img.src = fr.result;
+  };
+  fr.onerror = () => fail();
+  fr.readAsDataURL(f);
+}
+/* ---- 开机图案：235 × 235，8 字节头 + RGB565 = 110458 字节 ---- */
+const SP_SIZE = 235;
+const SP = { img: null, raw: null, scale: 1, ox: 0, oy: 0, mode: 'cover' };
+const spv = $('#sp-view');
+const spctx = spv ? spv.getContext('2d') : null;
+
+function spPaint(){
+  if (!spctx) return;
+  spctx.fillStyle = '#000';
+  spctx.fillRect(0, 0, SP_SIZE, SP_SIZE);
+  if (!SP.img) return;
+  const iw = SP.img.width || 1, ih = SP.img.height || 1;
+  const base = SP.mode === 'cover'
+    ? Math.max(SP_SIZE / iw, SP_SIZE / ih)
+    : Math.min(SP_SIZE / iw, SP_SIZE / ih);
+  const k = base * SP.scale;
+  const w = iw * k, h = ih * k;
+  spctx.drawImage(SP.img, (SP_SIZE - w) / 2 + SP.ox, (SP_SIZE - h) / 2 + SP.oy, w, h);
+}
+function spBytes(){
+  if (SP.raw) return SP.raw;
+  if (!SP.img || !spctx) return null;
+  spPaint();
+  const d = spctx.getImageData(0, 0, SP_SIZE, SP_SIZE).data;
+  return encodeImage(d, SP_SIZE, SP_SIZE);
+}
+function spFromBytes(u8){
+  const cv = document.createElement('canvas');
+  cv.width = SP_SIZE; cv.height = SP_SIZE;
+  const ctx = cv.getContext('2d');
+  const im = ctx.createImageData(SP_SIZE, SP_SIZE);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  for (let i = 0; i < SP_SIZE * SP_SIZE; i++){
+    const v = dv.getUint16(8 + i * 2, true);
+    const r = (v >> 11) & 31, g = (v >> 5) & 63, b = v & 31;
+    im.data[i*4]   = Math.round(r * 255 / 31);
+    im.data[i*4+1] = Math.round(g * 255 / 63);
+    im.data[i*4+2] = Math.round(b * 255 / 31);
+    im.data[i*4+3] = 255;
+  }
+  ctx.putImageData(im, 0, 0);
+  return cv;
+}
+function spState(){
+  const el = $('#sp-state');
+  if (!el) return;
+  el.textContent = SP.img
+    ? '已导入：一键写入会作为第 3 段写入（' + fmtBytes(8 + SP_SIZE * SP_SIZE * 2) + '）'
+    : '未导入：一键写入会跳过开机图案';
+}
+function renderStartupStage(){
+  const cv = $('#stage-startup');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, 235, 235);
+  if (SP.img && spv){
+    spPaint();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(spv, 0, 0, 235, 235);
+  } else {
+    ctx.fillStyle = '#39424e';
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('未导入开机图案', 117, 122);
+    ctx.fillStyle = '#2b323b';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText('到「背景」页导入', 117, 142);
+  }
+}
+
+let stagePage = 0;
+function setStagePage(i){
+  stagePage = (i + 2) % 2;
+  const t = $('#stage-track');
+  if (t) t.style.transform = 'translateX(' + (-stagePage * 50) + '%)';
+  const dots = document.querySelectorAll('#stage-dots i');
+  dots.forEach((el, k) => el.classList.toggle('on', k === stagePage));
+  if (stagePage === 1) renderStartupStage();
+}
+
+function spCommit(){ spPaint(); spState(); if (stagePage === 1) renderStartupStage(); }
+spState(); spPaint();
+
+let spDrag = null;
+if (spv){
+  bindDrag(spv,
+    ev => {
+      if (!SP.img) return false;
+      const p = evPoint(spv, ev);
+      spDrag = { x0: p.x, y0: p.y, ox: SP.ox, oy: SP.oy };
+      return true;
+    },
+    ev => {
+      if (!spDrag) return false;
+      const p = evPoint(spv, ev);
+      SP.ox = spDrag.ox + (p.x - spDrag.x0);
+      SP.oy = spDrag.oy + (p.y - spDrag.y0);
+      SP.raw = null;
+      spPaint();
+      return true;
+    },
+    () => { spDrag = null; }
+  );
+}
+
+$('#sp-file').addEventListener('change', e => {
+  const inp = e.target;
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  loadImageFile(f, img => {
+    SP.raw = null;
+    SP.img = img; SP.scale = 1; SP.ox = 0; SP.oy = 0; SP.mode = 'cover';
+    $('#sp-scale').value = 1;
+    spCommit(); toast('开机图案已载入');
+  }, () => toast('图片读取失败'));
+  inp.value = '';
+});
+
+$('#sp-import').addEventListener('change', e => {
+  const inp = e.target;
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  inp.value = '';
+  const fr = new FileReader();
+  fr.onload = () => {
+    const u8 = new Uint8Array(fr.result);
+    if (u8.length === 8 + SP_SIZE * SP_SIZE * 2 && u8[0] === 0x5A && u8[1] === 0xA5) {
+      // 设备原始开机图（110458B）
+      SP.raw = u8;
+      SP.img = spFromBytes(u8);
+      SP.scale = 1; SP.ox = 0; SP.oy = 0; SP.mode = 'cover';
+      $('#sp-scale').value = 1;
+      spCommit();
+      toast('已导入原始开机图案（110458 字节，写入时原样使用）');
+      return;
+    }
+    if (u8.length) {
+      const blob = new Blob([u8], {type: f.type || 'image/*'});
+      loadImageFile(blob, img => {
+        SP.raw = null;
+        SP.img = img; SP.scale = 1; SP.ox = 0; SP.oy = 0; SP.mode = 'cover';
+        $('#sp-scale').value = 1;
+        spCommit(); toast('已把图片转为开机图案');
+      }, () => toast('这个文件既不是开机图也不是图片'));
+    }
+  };
+  fr.readAsArrayBuffer(f);
+});
+
+$('#sp-preview').addEventListener('click', () => {
+  if (!SP.img) return toast('先导入开机图案');
+  const layer = $('#sp-preview-layer');
+  const cv = $('#sp-preview-canvas');
+  const ctx = cv.getContext('2d');
+  spPaint();
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(spv, 0, 0, cv.width, cv.height);
+  layer.style.display = 'flex';
+});
+$('#sp-preview-layer').addEventListener('click', () => {
+  $('#sp-preview-layer').style.display = 'none';
+});
+
+/* 预览区横滑翻页 */
+(function bindStageSwipe(){
+  const stage = $('#stage');
+  const dots = $('#stage-dots');
+  if (!stage) return;
+  let sx = 0, sy = 0, st = 0, tracking = false, moved = false;
+  stage.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    sx = e.clientX; sy = e.clientY; st = Date.now();
+    tracking = true; moved = false;
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!tracking) return;
+    if (Math.abs(e.clientX - sx) > 8) moved = true;
+  });
+  stage.addEventListener('pointerup', e => {
+    if (!tracking) return;
+    tracking = false;
+    const dx = e.clientX - sx, dy = e.clientY - sy, dt = Date.now() - st;
+    if (dt > 600 || Math.abs(dy) > 46) return;
+    if (Math.abs(dx) < 55) return;
+    setStagePage(stagePage + (dx < 0 ? 1 : -1));
+  });
+  stage.addEventListener('pointercancel', () => { tracking = false; });
+  if (dots){
+    dots.querySelectorAll('i').forEach((el, i) => {
+      el.style.cursor = 'pointer';
+      el.addEventListener('click', () => setStagePage(i));
+      el.addEventListener('pointerdown', ev => ev.stopPropagation());
+    });
+  }
+})();
+$('#sp-scale').addEventListener('input', e => {
+  SP.raw = null;
+  SP.scale = clamp(+e.target.value || 1, 0.2, 4); spPaint();
+});
+$('#sp-cover').addEventListener('click', () => {
+  SP.raw = null; SP.mode = 'cover'; SP.scale = 1; SP.ox = SP.oy = 0; $('#sp-scale').value = 1; spPaint();
+});
+$('#sp-contain').addEventListener('click', () => {
+  SP.raw = null; SP.mode = 'contain'; SP.scale = 1; SP.ox = SP.oy = 0; $('#sp-scale').value = 1; spPaint();
+});
+$('#sp-clear').addEventListener('click', () => {
+  SP.img = null; SP.raw = null; SP.scale = 1; SP.ox = SP.oy = 0; SP.mode = 'cover';
+  $('#sp-scale').value = 1; spPaint(); spState();
+});
+
+$('#bg-file').addEventListener('change', e => {
+  const inp = e.target;
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  loadImageFile(f, img => {
+    S.bg.img = img; S.bg.src = null; S.bg.rgba = null; S.bg.dirty = true; S.bg.ox = 0; S.bg.oy = 0;
+    commit(); toast('背景已载入');
+  }, () => toast('图片读取失败'));
+  inp.value = '';
+});
+$('#bg-color').addEventListener('input', e => { S.bg.color = e.target.value; S.bg.dirty = true; commit(); });
+$('#bg-scale').addEventListener('input', e => { S.bg.scale = clamp(+e.target.value||1,0.2,4); S.bg.dirty = true; commit(); });
+$('#bg-cover').addEventListener('click', () => { S.bg.mode='cover'; S.bg.scale=1; S.bg.ox=S.bg.oy=0; S.bg.dirty=true; $('#bg-scale').value=1; commit(); });
+$('#bg-contain').addEventListener('click', () => { S.bg.mode='contain'; S.bg.scale=1; S.bg.ox=S.bg.oy=0; S.bg.dirty=true; $('#bg-scale').value=1; commit(); });
+$('#bg-reset').addEventListener('click', () => { S.bg.img=null; S.bg.src=null; S.bg.canvas=null; S.bg.rgba=null; S.bg.dirty=true; S.bg.ox=S.bg.oy=0; S.bg.scale=1; $('#bg-scale').value=1; commit(); });
+
+
+/* ---------- 内置示例表盘 ---------- */
+function applyPicBytes(u8){
+  const d = decodePic(u8);
+  d.els.forEach((src,i) => Object.assign(S.els[i], {
+    enabled:src.enabled, x:src.x, top:src.top, font:src.font,
+    color:src.color, precision:(src.precision == null ? S.els[i].precision : src.precision)
+  }));
+  S.base = u8;
+}
+function applyBgCanvas(cv){
+  S.bg.img = cv; S.bg.canvas = cv; S.bg.src = null;
+  S.bg.rgba = cv.getContext('2d').getImageData(0,0,240,240).data;
+  S.bg.dirty = false; S.bg.ox = 0; S.bg.oy = 0; S.bg.scale = 1; S.bg.mode = 'cover';
+}
+function b64ToBytes(b64){
+  const s = atob(b64), u8 = new Uint8Array(s.length);
+  for (let i=0;i<s.length;i++) u8[i] = s.charCodeAt(i);
+  return u8;
+}
+/* 导出 */
+$('#pic-file').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const u8 = new Uint8Array(fr.result);
+      const d = decodePic(u8);
+      d.els.forEach((src,i) => Object.assign(S.els[i], {
+        enabled:src.enabled, x:src.x, top:src.top, font:src.font,
+        color:src.color, precision:(src.precision == null ? S.els[i].precision : src.precision)
+      }));
+      S.base = u8;
+      commit(); toast('参数已载入');
+    } catch(err){ toast('导入失败：' + err.message); }
+  };
+  fr.readAsArrayBuffer(f);
+});
+
+$('#bg-import').addEventListener('change', e => {
+  const inp = e.target;
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const u8 = new Uint8Array(fr.result);
+      const isK2 = u8.length === 8 + 240*240*2;
+      const cv = isK2 ? decodeK2Img(u8) : decodeBmp(u8);
+      S.bg.img = cv;
+      S.bg.canvas = cv;
+      S.bg.src = isK2 ? u8 : null;
+      const _cx = cv.getContext('2d');
+      S.bg.rgba = _cx.getImageData(0,0,240,240).data;
+      S.bg.dirty = false;
+      S.bg.ox = 0; S.bg.oy = 0; S.bg.scale = 1; S.bg.mode = 'cover';
+      commit(); toast('背景图已载入');
+    } catch(err){ toast('导入失败：' + err.message); }
+  };
+  fr.readAsArrayBuffer(f);
+  inp.value = '';
+});
+
+$('#dl-pic').addEventListener('click', () => {
+  try { download('dial.pic', encodePic()); toast('已导出 .pic'); }
+  catch(e){ toast('导出失败：' + e.message); }
+});
+$('#dl-img').addEventListener('click', () => {
+  download('background.k2img', encodeImage(backgroundRgba(),240,240)); toast('已导出背景');
+});
+$('#dl-bmp').addEventListener('click', () => {
+  download('background.bmp', encodeBmp(backgroundRgba(),240,240), 'image/bmp'); toast('已导出 BMP');
+});
+
+/* tabs */
+document.querySelectorAll('.tabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on', b===btn));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
+    $('#p-' + btn.dataset.tab).classList.add('on');
+    if (btn.dataset.tab === 'bg') renderBgView();
+    if (btn.dataset.tab !== 'el') {
+      editorOpen = false;
+      $('#editor').classList.remove('on');
+    }
+  });
+});
+
+/* ---------- App 内直连（WebView + 原生 USB） ---------- */
+const BRIDGE = (typeof window !== 'undefined') ? window.K2Bridge : null;
+let bridgeSeq = 0;
+const bridgePending = {};
+
+function b64ToBytes(b64){
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function bytesToB64(bytes){
+  let s = '';
+  const CH = 0x8000;
+  for (let i=0;i<bytes.length;i+=CH){
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i+CH));
+  }
+  return btoa(s);
+}
+/* ---------- 写入进度面板 ---------- */
+const WP_STAGE_WEIGHT = { '备份读取': 9, '备份复核': 6, '擦除': 20, '写入': 33, '读回校验': 22, '结束': 3,
+                          '读取参数': 100, '读取背景': 100 };
+window.__wp = null;
+
+function fmtBytes(n){
+  if (n == null) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n % 1024 === 0 ? 0 : 1) + ' KB';
+  return (n / 1048576).toFixed(2) + ' MB';
+}
+
+function wpBegin(info){
+  if (window.__wpTimer){ clearInterval(window.__wpTimer); window.__wpTimer = null; }
+  window.__wp = { t0: Date.now(), stage: '', done: 0, meta: info || {}, speedBase: null,
+                  stageText: '', result: '', err: '', log: [], finished: false };
+  window.__wpTimer = setInterval(() => {
+    const w = window.__wp;
+    if (!w || w.finished){ clearInterval(window.__wpTimer); window.__wpTimer = null; return; }
+    wpRender();
+  }, 200);
+  const box = document.getElementById('wp');
+  if (box) box.style.display = 'block';
+  const bar = document.getElementById('wp-bar');
+  if (bar) { bar.style.width = '2%'; bar.style.background = '#4f8cff'; }
+  const pct = document.getElementById('wp-pct');
+  if (pct) pct.textContent = '0%';
+  const t = document.getElementById('wp-title');
+  const isRead = (window.__wp.meta && window.__wp.meta.op === 'read');
+  if (t) t.textContent = (isRead ? '读取' : '写入') + (info.label || '') + ' 进行中…';
+  const log = document.getElementById('wp-log');
+  if (log) { log.style.display = 'none'; log.textContent = ''; }
+  wpRender();
+}
+
+function wpSetMeta(info){
+  const w = window.__wp;
+  if (!w) return;
+  w.meta = Object.assign({}, w.meta || {}, info || {});
+  wpRender();
+}
+
+function wpUpdate(stage, done, total){
+  const w = window.__wp;
+  if (!w || w.finished) return;
+  if (w.stage !== stage){
+    if (w.stage) w.done += (WP_STAGE_WEIGHT[w.stage] || 0) / (w.parts || 1);
+    w.stage = stage;
+    w.log.push(stage + ' 开始');
+  }
+  const weight = (WP_STAGE_WEIGHT[stage] || 0) / (w.parts || 1);
+  const frac = total > 0 ? Math.min(1, done / total) : 0;
+  const pct = Math.min(99, Math.round(w.done + weight * frac));
+  w.pct = pct;
+  w.stageText = total > 0 ? `${stage} ${fmtBytes(done)} / ${fmtBytes(total)}` : stage;
+  if (stage === '写入' && done > 0){
+    if (!w.speedBase) w.speedBase = { at: Date.now(), bytes: done };
+    const dt = (Date.now() - w.speedBase.at) / 1000;
+    if (dt > 0.4){
+      const bps = (done - w.speedBase.bytes) / dt;
+      w.speedText = `速率 ${fmtBytes(Math.round(bps))}/s`;
+    }
+  }
+  const bar = document.getElementById('wp-bar');
+  if (bar) bar.style.width = Math.max(2, pct) + '%';
+  const pctEl = document.getElementById('wp-pct');
+  if (pctEl) pctEl.textContent = pct + '%';
+  wpRender();
+}
+
+function wpDone(ok, info){
+  const w = window.__wp;
+  if (!w) return;
+  w.finished = true;
+  w.pct = 100;
+  w.meta = Object.assign({}, w.meta || {}, info || {});
+  const bar = document.getElementById('wp-bar');
+  if (bar) { bar.style.width = '100%'; bar.style.background = ok ? '#3ecf8e' : '#ff5c5c'; }
+  const pctEl = document.getElementById('wp-pct');
+  if (pctEl) pctEl.textContent = ok ? '100%' : '失败';
+  const isRead = (w.meta && w.meta.op === 'read');
+  if (window.__wpTimer){ clearInterval(window.__wpTimer); window.__wpTimer = null; }
+  const t = document.getElementById('wp-title');
+  if (t) t.textContent = ok
+      ? (isRead ? '✓ 读取完成' : '✓ 写入完成并校验一致')
+      : (isRead ? '✗ 读取失败' : '✗ 写入失败');
+  w.result = ok ? (isRead ? '结果：已读满整片扇区并通过文件头校验'
+                  : (w.parts > 1) ? ('结果：' + w.parts + ' 段都读回逐字节一致') : '结果：读回逐字节比对一致') : '';
+  w.err = ok ? '' : ('错误：' + (info && info.error ? info.error : '未知错误'));
+  const log = document.getElementById('wp-log');
+  if (log) { log.textContent = w.log.join('\n'); }
+  wpRender();
+}
+
+function wpRender(){
+  const w = window.__wp;
+  const el = document.getElementById('wp-meta');
+  if (!w || !el) return;
+  const m = w.meta || {};
+  const has = (v) => v !== undefined && v !== null && v !== '' && v !== 'undefined' && v !== 'NaN';
+  const rows = [];
+  const addrRow = [has(m.label) ? `目标：${m.label}` : '', has(m.address) ? `地址 0x${m.address}` : '',
+                   has(m.size) ? `${m.size} B` : ''].filter(Boolean).join('　');
+  if (addrRow) rows.push(addrRow);
+  if (has(m.sectors)) {
+    rows.push(`扇区：${m.sectors} × 2048 B　分块 ${has(m.block) ? m.block : 1024} B`
+              + (has(m.chunk) ? `　分包 ${m.chunk} B` : '')
+              + (has(m.payload) && m.payload !== m.size ? `　有效数据 ${m.payload} B` : ''));
+  }
+  if (has(m.mode)) rows.push(`状态：${m.mode}`);
+  if (has(m.sha)) rows.push(`SHA-256：${m.sha.slice(0, 32)}…`);
+  if (has(m.backup)) rows.push(`原扇区备份：${m.backup}`);
+  const secs = ((Date.now() - w.t0) / 1000).toFixed(1);
+  const used = w.finished && has(m.elapsed) ? (m.elapsed / 1000).toFixed(2) : secs;
+  rows.push(`进度：${w.stageText || '准备中'}　用时 ${used}s`
+            + (w.speedText && !w.finished ? `　${w.speedText}` : ''));
+  if (w.finished && has(m.rate)) rows.push(`速率：${m.rate}`);
+  if (w.result) rows.push(w.result);
+  if (w.err) rows.push(w.err);
+  if (!w.finished) rows.push('本次过程实时写入日记（「看本次日记」可回看）');
+  el.textContent = rows.join('\n');
+}
+
+function bridgeCall(name, ...args){
+  return new Promise((resolve, reject) => {
+    const id = ++bridgeSeq;
+    bridgePending[id] = {resolve, reject};
+    try { BRIDGE[name](id, ...args); }
+    catch(e){ delete bridgePending[id]; reject(e); }
+  });
+}
+if (typeof window !== 'undefined'){
+  window.onNativeResult = (id, ok, payload, err) => {
+    const p = bridgePending[id];
+    if (!p) return;
+    delete bridgePending[id];
+    if (ok) p.resolve(payload); else p.reject(new Error(err || '设备操作失败'));
+  };
+  window.onNativeProgress = (id, stage, done, total) => {
+    const txt = total > 0 ? `${stage} · ${fmtBytes(done)} / ${fmtBytes(total)}` : stage;
+    const el = document.getElementById('dev-progress');
+    if (el) el.textContent = txt;
+    const st = document.getElementById('dev-state');
+    if (st && !window.__k2Connected) st.textContent = total > 0 ? `连接中 ${done}/${total}` : '连接中…';
+    if (window.__wp) wpUpdate(stage, done, total);
+  };
+  window.onNativeWriteInfo = (info) => {
+    if (!info) return;
+    if (info.phase === 'start') {
+      const w = window.__wp;
+      const np = info.parts || 1;
+      if (w && !w.finished && np > 1 && info.part > 1) {
+        // 后续分段开始：保留计时与面板，进度接到该段起点
+        const base = Math.round((info.part - 1) * 100 / np);
+        w.parts = np;
+        w.stage = '';
+        w.done = base;
+        w.stageText = '';
+        w.speedBase = null;
+        w.speedText = '';
+        w.meta = Object.assign({}, w.meta || {}, info);
+        const t = document.getElementById('wp-title');
+        if (t) t.textContent = '一键写入（第 ' + info.part + '/' + np + ' 段：' + (info.label || '') + '）';
+        const pctEl = document.getElementById('wp-pct');
+        if (pctEl) pctEl.textContent = base + '%';
+        const bar = document.getElementById('wp-bar');
+        if (bar) bar.style.width = base + '%';
+        w.log.push('第 ' + (info.part - 1) + ' 段完成，开始' + (info.label || ''));
+        wpRender();
+      } else {
+        wpBegin(info);
+        const ww = window.__wp;
+        if (ww) ww.parts = np;
+        if (np > 1) {
+          const t = document.getElementById('wp-title');
+          if (t) t.textContent = '一键写入（第 1/' + np + ' 段：' + (info.label || '') + '）';
+        }
+      }
+    } else if (info.phase === 'meta') {
+      wpSetMeta(info);
+    } else if (info.phase === 'partDone') {
+      const w = window.__wp;
+      if (w) {
+        const np = info.parts || 1;
+        w.parts = np;
+        w.done = Math.max(w.done, Math.round((info.part || 1) * 100 / np));
+        w.log.push((info.label || '') + ' 分段校验通过');
+      }
+    } else if (info.phase === 'finish') {
+      wpSetMeta(info);
+      wpDone(true, info);
+    } else if (info.phase === 'fail') {
+      wpDone(false, info);
+    }
+  };
+  window.onNativeState = (state, desc) => {
+    const s = document.getElementById('dev-state');
+    const d = document.getElementById('dev-desc');
+    if (s) s.textContent = state;
+    if (d && desc) d.textContent = desc;
+  };
+}
+
+function decodeImage(u8){
+  const w = 240, h = 240;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++){
+    const v = u8[4 + i*2] | (u8[4 + i*2 + 1] << 8);
+    const r = (v >> 11) & 31, g = (v >> 5) & 63, b = v & 31;
+    img.data[i*4]   = Math.round(r * 255 / 31);
+    img.data[i*4+1] = Math.round(g * 255 / 63);
+    img.data[i*4+2] = Math.round(b * 255 / 31);
+    img.data[i*4+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+function decodeK2Img(u8){
+  const need = 8 + 240*240*2;
+  if (u8.length !== need) throw new Error('长度需 ' + need + ' 字节，当前 ' + u8.length);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (dv.getUint32(0,true) !== MAGIC || dv.getUint32(u8.length-4,true) !== MAGIC)
+    throw new Error('文件头不匹配');
+  return decodeImage(u8);
+}
+
+function decodeBmp(u8){
+  if (u8.length < 54 || u8[0] !== 0x42 || u8[1] !== 0x4d) throw new Error('不是 BMP 文件');
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const off = dv.getUint32(10,true);
+  const w = dv.getInt32(18,true);
+  let h = dv.getInt32(22,true);
+  const bpp = dv.getUint16(28,true);
+  const comp = dv.getUint32(30,true);
+  const aw = Math.abs(w), ah = Math.abs(h);
+  if (aw !== 240 || ah !== 240) throw new Error('尺寸需 240×240，当前 ' + aw + '×' + ah);
+  if (comp !== 0) throw new Error('不支持压缩 BMP，请另存为 24 位');
+  if (bpp !== 24 && bpp !== 32) throw new Error('仅支持 24/32 位 BMP，当前 ' + bpp + ' 位');
+  const flip = h > 0;
+  const row = Math.ceil(aw * bpp / 8 / 4) * 4;
+  const step = bpp / 8;
+  const c = document.createElement('canvas');
+  c.width = aw; c.height = ah;
+  const ctx = c.getContext('2d');
+  const out = ctx.createImageData(aw, ah);
+  for (let y = 0; y < ah; y++){
+    const sy = flip ? (ah - 1 - y) : y;
+    let p = off + sy * row;
+    for (let x = 0; x < aw; x++){
+      const i = (y * aw + x) * 4;
+      out.data[i]     = u8[p + 2];
+      out.data[i + 1] = u8[p + 1];
+      out.data[i + 2] = u8[p];
+      out.data[i + 3] = 255;
+      p += step;
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+  return c;
+}
+
+function setupDeviceTab(){
+  const tabBtn = $('#tab-dev');
+  if (!BRIDGE || !tabBtn) return;
+  tabBtn.hidden = false;
+
+  let ver = '';
+  try { ver = (typeof BRIDGE.version === 'function') ? BRIDGE.version() : ''; } catch(_){}
+  if (ver){
+    $('#dev-desc').textContent = 'App ' + ver + ' · 未连接';
+    const sub = document.querySelector('.sub');
+    if (sub) sub.textContent = '手机版 ' + ver + ' · OTG 直连，导出与烧录一体';
+  }
+
+  let connected = false;
+  const setState = (s, d) => { $('#dev-state').textContent = s; if (d) $('#dev-desc').textContent = d; };
+
+  const diagEl = $('#dev-diag');
+  const showDiag = (text) => {
+    if (!diagEl) return;
+    let t = text || '';
+    try { if (typeof BRIDGE.diagnostic === 'function') t = BRIDGE.diagnostic() || t; } catch(_){}
+    diagEl.textContent = t;
+  };
+  const applyOptions = () => {
+    const mEl = $('#dev-mode'), pEl = $('#dev-prefix');
+    const m = mEl ? parseInt(mEl.value, 10) : 0;
+    const pf = pEl ? parseInt(pEl.value, 10) : -1;
+    try { if (typeof BRIDGE.setOptions === 'function') BRIDGE.setOptions(isNaN(m) ? 0 : m, isNaN(pf) ? -1 : pf); } catch(_){}
+  };
+  const autoEl = $('#dev-auto');
+  const AUTO_KEY = 'k2.device.auto';
+  let autoOn = false;
+  try { autoOn = localStorage.getItem(AUTO_KEY) === '1'; } catch(_){}
+  if (autoEl) {
+    autoEl.checked = autoOn;
+    autoEl.addEventListener('change', () => {
+      autoOn = !!autoEl.checked;
+      try { localStorage.setItem(AUTO_KEY, autoOn ? '1' : '0'); } catch(_){}
+    });
+  }
+  const copyBtn = $('#dev-copy');
+  if (copyBtn) copyBtn.addEventListener('click', () => {
+    const text = diagEl ? diagEl.textContent : '';
+    if (!text) return toast('暂无诊断信息');
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) toast('诊断已复制');
+      else if (navigator.clipboard) navigator.clipboard.writeText(text).then(()=>toast('诊断已复制')).catch(()=>toast('复制失败'));
+      else toast('复制失败');
+    } catch(_){ toast('复制失败'); }
+  });
+
+  const diaryBtn = $('#dev-diary');
+  const diaryBox = $('#dev-diary-box');
+  const diaryActions = $('#dev-diary-actions');
+  const diaryText = () => {
+    let t = '';
+    try { if (typeof BRIDGE.diary === 'function') t = BRIDGE.diary(6) || ''; } catch(_){}
+    return t || '还没有日记。每次连接 / 写入都会自动记一条，含时间戳与完整诊断。';
+  };
+  if (diaryBtn) diaryBtn.addEventListener('click', () => {
+    const on = diaryBox.style.display === 'none';
+    diaryBox.style.display = on ? 'block' : 'none';
+    diaryActions.style.display = on ? 'flex' : 'none';
+    if (on) diaryBox.textContent = diaryText();
+  });
+  const diaryCopy = $('#dev-diary-copy');
+  if (diaryCopy) diaryCopy.addEventListener('click', () => {
+    let t = '';
+    try { if (typeof BRIDGE.diary === 'function') t = BRIDGE.diary(50) || ''; } catch(_){}
+    if (!t) return toast('日记为空');
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = t;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) toast('日记已复制');
+      else if (navigator.clipboard) navigator.clipboard.writeText(t).then(()=>toast('日记已复制')).catch(()=>toast('复制失败'));
+      else toast('复制失败');
+    } catch(_){ toast('复制失败'); }
+  });
+  const diaryClear = $('#dev-diary-clear');
+  if (diaryClear) diaryClear.addEventListener('click', () => {
+    try { if (typeof BRIDGE.clearDiary === 'function') BRIDGE.clearDiary(); } catch(_){}
+    diaryBox.textContent = diaryText();
+    toast('日记已清空');
+  });
+
+  const doConnect = async () => {
+    if (connected) return;
+    if (doConnect.busy) return toast('正在连接，请稍候');
+    doConnect.busy = true;
+    window.__k2Connected = false;
+    applyOptions();
+    showDiag('');
+    const errEl = $('#dev-err');
+    if (errEl) errEl.style.display = 'none';
+    setState('通道搜索中…', '正在使用通道搜索模式（自动选路），请勿拔线');
+    $('#dev-progress').textContent = '准备中…';
+    const btn = $('#dev-connect');
+    if (btn) { btn.textContent = '连接中…'; btn.disabled = true; btn.style.opacity = '.6'; }
+    try {
+      const desc = await bridgeCall('connect');
+      connected = true;
+      window.__k2Connected = true;
+      const lines = String(desc || '').split('\n').filter(x => x.trim() !== '');
+      const brief = [lines[1], lines[2]].filter(Boolean).join(' · ') || 'K2 已连接';
+      setState('已连接', brief);
+      const txt = String(desc || '');
+      const probe = /探测模式/.test(txt);
+      const sessOk = /会话已建立|握手 OK|会话就绪/.test(txt);
+      const bad = !sessOk && !probe;
+      const soft = sessOk && /推流模式|跳过握手/.test(txt);
+      if (errEl) {
+        errEl.style.display = (bad || soft || probe) ? 'block' : 'none';
+        errEl.style.color = bad ? '#ff5c5c' : '#f5a623';
+        errEl.textContent = bad ? '该模式搜索失败'
+          : probe ? '单包探测模式：只发一包取证，没建立会话；要写入请把通道改回「自动」'
+          : '会话非标准建立（跳过握手/推流），写入靠读回校验确认';
+      }
+      if (diaryBox && diaryBox.style.display !== 'none') diaryBox.textContent = diaryText();
+      $('#dev-connect').textContent = '断开';
+      showDiag(desc);
+      toast('已连接');
+    } catch(e){
+      setState('未连接', e.message);
+      if (errEl) errEl.style.display = 'block';
+      $('#dev-progress').textContent = '连接失败：' + e.message;
+      showDiag('');
+      if (diagEl && !diagEl.textContent) diagEl.textContent = e.message;
+    } finally {
+      doConnect.busy = false;
+      if (btn && !connected) { btn.textContent = '连接'; btn.disabled = false; btn.style.opacity = ''; }
+    }
+  };
+
+  const probeBtn = $('#dev-probe');
+  if (probeBtn) probeBtn.addEventListener('click', () => {
+    let t = '';
+    try { t = BRIDGE.usbProbe ? BRIDGE.usbProbe() : '（当前版本不支持）'; } catch(e){ t = '读取失败：' + e.message; }
+    if (diagEl) diagEl.textContent = t;
+    const k2 = /← K2/.test(t);
+    toast(k2 ? '已看到 K2' : '未看到 K2，检查 OTG/线');
+    if (!k2) setState('未连接', '系统设备列表里没有 K2（0716:5060）');
+    applyOptions();
+  });
+
+  $('#dev-connect').addEventListener('click', async () => {
+    if (connected){
+      try { await bridgeCall('disconnect'); } catch(_){}
+      connected = false;
+      window.__k2Connected = false;
+      setState('未连接', '已断开，可拔线');
+      $('#dev-connect').textContent = '连接';
+      return;
+    }
+    await doConnect();
+  });
+
+  let attachPending = false;
+  try { attachPending = (typeof BRIDGE.attachPending === 'function') ? !!BRIDGE.attachPending() : false; } catch(_){}
+  if (attachPending) {
+    setState('待连接', autoOn ? '检测到 K2 插入，自动连接中…' : '检测到 K2 插入，点连接开始');
+    if (autoOn) setTimeout(doConnect, 600);
+  }
+  if (typeof window !== 'undefined') {
+    window.onNativeAttach = () => {
+      if (connected) return;
+      setState('待连接', autoOn ? '检测到 K2 插入，自动连接中…' : '检测到 K2 插入，点连接开始');
+      if (autoOn) setTimeout(doConnect, 400);
+    };
+  }
+
+  const rebuildBtn = $('#dev-rebuild');
+  if (rebuildBtn) rebuildBtn.addEventListener('click', async () => {
+    if (!connected) return toast('先连接设备');
+    const el = $('#dev-progress');
+    if (el) el.textContent = '重建会话中…';
+    try {
+      const note = await bridgeCall('rebuildSession');
+      if (el) el.textContent = '会话已重建：' + note;
+      toast('会话已重建');
+    } catch(e){
+      if (el) el.textContent = '重建失败：' + e.message;
+      toast('重建失败');
+    }
+  });
+
+  /* 进度面板按钮 */
+  const wpDiaryBtn = $('#wp-diary');
+  if (wpDiaryBtn) wpDiaryBtn.addEventListener('click', () => {
+    const log = $('#wp-log');
+    if (log) log.style.display = log.style.display === 'none' ? 'block' : 'none';
+    const box = diaryBox;
+    if (box) {
+      box.style.display = 'block';
+      if (diaryActions) diaryActions.style.display = 'flex';
+      box.textContent = diaryText();
+      const adv = $('#dev-adv');
+      if (adv) adv.open = true;
+      box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  });
+  const wpHideBtn = $('#wp-hide');
+  if (wpHideBtn) wpHideBtn.addEventListener('click', () => {
+    const box = $('#wp');
+    if (box) box.style.display = 'none';
+    if (window.__wpTimer){ clearInterval(window.__wpTimer); window.__wpTimer = null; }
+  });
+
+  $('#dev-read').addEventListener('click', async () => {
+    if (!connected) return toast('先连接设备');
+    try {
+      $('#dev-progress').textContent = '读取表盘参数…';
+      wpBegin({ label: '表盘参数（读取）', op: 'read' });
+      const b64 = await bridgeCall('readLayout');
+      const bytes = b64ToBytes(b64);
+      const d = decodePic(bytes);
+      d.els.forEach((src,i) => Object.assign(S.els[i], {
+        enabled:src.enabled, x:src.x, top:src.top, font:src.font,
+        color:src.color, precision:(src.precision == null ? S.els[i].precision : src.precision)
+      }));
+      S.base = bytes;
+      $('#dev-progress').textContent = '读取背景…';
+      if (!window.__wp) wpBegin({ label: '表盘背景（读取）', op: 'read' });
+      const bg64 = await bridgeCall('readBackground');
+      const bgBytes = b64ToBytes(bg64);
+      S.bg.src = bgBytes;
+      S.bg.canvas = decodeImage(bgBytes);
+      S.bg.dirty = false;
+      S.bg.img = S.bg.canvas;
+      commit();
+      const secs = window.__wp ? ((Date.now() - window.__wp.t0) / 1000).toFixed(2) : '?';
+      $('#dev-progress').textContent = `已读取设备表盘（用时 ${secs}s）`;
+      if (window.__wp) wpDone(true, window.__wp.meta);
+      toast('已读取');
+    } catch(e){
+      $('#dev-progress').textContent = e.message;
+      if (window.__wp && !window.__wp.finished) wpDone(false, { error: e.message });
+    }
+  });
+
+  $('#dev-write-all').addEventListener('click', async () => {
+    if (!connected) return toast('先连接设备');
+    try {
+      const pic = encodePic();
+      const bg = (S.bg.src && !S.bg.dirty) ? S.bg.src : encodeImage(backgroundRgba(), 240, 240);
+      const sp = spBytes();
+      const parts = sp ? 3 : 2;
+      $('#dev-progress').textContent = '一键写入：参数 ' + pic.length + 'B + 背景 ' + bg.length + 'B'
+        + (sp ? ' + 开机图 ' + sp.length + 'B' : '') + '…';
+      wpBegin({ label: sp ? '参数 + 背景 + 开机图' : '参数 + 背景', op: 'write' });
+      if (window.__wp) window.__wp.parts = parts;
+      await bridgeCall('writeAll', bytesToB64(pic), bytesToB64(bg), sp ? bytesToB64(sp) : '');
+      S.bg.src = bg; S.bg.dirty = false;
+      $('#dev-progress').textContent = sp
+        ? '参数、背景、开机图案都已写入并校验一致'
+        : '参数与背景都已写入并校验一致';
+      toast(sp ? '三段都已写入，过程已记入日记' : '两段都已写入，过程已记入日记');
+    } catch(e){
+      $('#dev-progress').textContent = '一键写入失败：' + e.message
+        + '（设备可能已重启退出烧录模式，重新按住 DFU 上电、连接后再试）';
+      if (window.__wp && !window.__wp.finished) wpDone(false, { error: e.message });
+    }
+  });
+
+  $('#dev-write').addEventListener('click', async () => {
+    if (!connected) return toast('先连接设备');
+    try {
+      const bytes = encodePic();
+      $('#dev-progress').textContent = '写入表盘参数…';
+      wpBegin({ label: '表盘参数' });
+      await bridgeCall('writeLayout', bytesToB64(bytes));
+      $('#dev-progress').textContent = '表盘参数已写入并校验';
+      toast('参数已写入，过程已记入日记');
+    } catch(e){
+      $('#dev-progress').textContent = '写入失败：' + e.message;
+      if (window.__wp && !window.__wp.finished) wpDone(false, { error: e.message });
+    }
+  });
+
+  $('#dev-write-sp').addEventListener('click', async () => {
+    if (!connected) return toast('先连接设备');
+    const bytes = spBytes();
+    if (!bytes) return toast('先导入开机图案');
+    try {
+      $('#dev-progress').textContent = '写入开机图案（' + bytes.length + 'B）…';
+      wpBegin({ label: '开机图' });
+      await bridgeCall('writeStartup', bytesToB64(bytes));
+      $('#dev-progress').textContent = '开机图案已写入并校验';
+      toast('开机图案已写入，过程已记入日记');
+    } catch(e){
+      $('#dev-progress').textContent = '写入失败：' + e.message
+        + '（设备若已重启并退出烧录模式，需按住 DFU 键重新上电、重新连接后再写）';
+      if (window.__wp && !window.__wp.finished) wpDone(false, { error: e.message });
+    }
+  });
+
+  $('#dev-write-bg').addEventListener('click', async () => {
+    if (!connected) return toast('先连接设备');
+    try {
+      const bytes = (S.bg.src && !S.bg.dirty) ? S.bg.src : encodeImage(backgroundRgba(), 240, 240);
+      $('#dev-progress').textContent = '写入背景图…';
+      wpBegin({ label: '表盘背景' });
+      await bridgeCall('writeBackground', bytesToB64(bytes));
+      S.bg.src = bytes; S.bg.dirty = false;
+      $('#dev-progress').textContent = '背景已写入并校验';
+      toast('背景已写入，过程已记入日记');
+    } catch(e){
+      $('#dev-progress').textContent = '写入失败：' + e.message;
+      if (window.__wp && !window.__wp.finished) wpDone(false, { error: e.message });
+    }
+  });
+}
+
+/* 启动 */
+loadSaved();
+renderPreview(); renderBgView(); renderList();
+setupDeviceTab();
+
+/* 自检（?selftest=1，仅本地验证用） */
+if (typeof location !== 'undefined' && /selftest/.test(location.search)){
+  const lines = [];
+  const t = (name, fn) => {
+    try { const ok = fn(); lines.push((ok ? 'PASS ' : 'FAIL ') + name); return !!ok; }
+    catch(e){ lines.push('FAIL ' + name + ' :: ' + e.message); return false; }
+  };
+  const backup = JSON.parse(JSON.stringify({els:S.els.map(({key,enabled,x,top,font,color,precision})=>({key,enabled,x,top,font,color,precision})), base:S.base}));
+  S = freshState();
+  const fillBase = () => {
+    const b = new Uint8Array(PIC_SIZE), dv = new DataView(b.buffer);
+    dv.setUint32(0,MAGIC,true); dv.setUint32(396,MAGIC,true);
+    for (let i=17;i<22;i++){ const o=4+i*10; dv.setUint32(o,0x11223344+i,true); dv.setInt16(o+4,50+i,true); dv.setInt16(o+6,60+i,true); b[o+8]=1; b[o+9]=2; }
+    b[238]=0xAB; b[239]=0xCD; b[300]=0x7E;
+    return b;
+  };
+  S.base = fillBase();
+  let pic = null;
+  t('pic 长度 400', () => { pic = encodePic(); return pic.length === 400; });
+  t('首尾标记', () => new DataView(pic.buffer).getUint32(0,true)===MAGIC && new DataView(pic.buffer).getUint32(396,true)===MAGIC);
+  t('电压存储 Y = top', () => {
+    const el = S.els[0], dv = new DataView(pic.buffer);
+    return dv.getInt16(4+6,true) === el.top;
+  });
+  t('精度 电压2 电流2 功率3', () => pic[224]===2 && pic[225]===2 && pic[226]===3);
+  t('未映射 17..21 保留', () => {
+    const dv = new DataView(pic.buffer);
+    return dv.getUint32(4+17*10,true)===0x11223344+17 && pic[238]===0xAB && pic[300]===0x7E;
+  });
+  t('decode 往返 top/color', () => {
+    const d = decodePic(pic);
+    return d.els[0].top === S.els[0].top && d.els[0].color === S.els[0].color && d.els[0].precision === 2;
+  });
+  t('图标 top 往返稳定', () => {
+    S.els[13].enabled = true; S.els[13].top = 77; S.els[13].x = 100;
+    const p2 = encodePic(); const d2 = decodePic(p2);
+    S.els[13].enabled = false;
+    return d2.els[13].top === 77 && d2.els[13].x === 100;
+  });
+  t('背景 RGB565 115208B', () => encodeImage(new Uint8ClampedArray(240*240*4),240,240).length === 115208);
+  t('BMP 240x240 大小', () => encodeBmp(new Uint8ClampedArray(240*240*4),240,240).length === 172854);
+  // 还原
+  backup.els.forEach((s,i) => Object.assign(S.els[i], s));
+  S.base = backup.base ? Uint8Array.from(backup.base) : null;
+  const pass = lines.filter(l=>l.startsWith('PASS')).length;
+  document.title = `SELFTEST ${pass}/${lines.length}`;
+  const pre = document.createElement('pre');
+  pre.id = 'selftest-result';
+  pre.textContent = lines.join('\n');
+  document.body.insertBefore(pre, document.body.firstChild);
+  if (S.base) commit(); else { renderPreview(); renderList(); }
+}
+
+/* 调试/测试用：只读暴露内部状态 */
+Object.defineProperty(window,'S',{get:()=>S,configurable:true});
+window.K2 = {get S(){return S;}};
+try{ window.BRIDGE = BRIDGE; }catch(e){}
+try{ window.HAS_PE = HAS_PE; }catch(e){}
+try{ window.b64ToBytes = b64ToBytes; }catch(e){}
+try{ window.backgroundRgba = backgroundRgba; }catch(e){}
+try{ window.bindDrag = bindDrag; }catch(e){}
+try{ window.bridgeCall = bridgeCall; }catch(e){}
+try{ window.bytes = bytes; }catch(e){}
+try{ window.bytesToB64 = bytesToB64; }catch(e){}
+try{ window.clamp = clamp; }catch(e){}
+try{ window.commit = commit; }catch(e){}
+try{ window.decodeBmp = decodeBmp; }catch(e){}
+try{ window.decodeImage = decodeImage; }catch(e){}
+try{ window.decodeK2Img = decodeK2Img; }catch(e){}
+try{ window.decodePic = decodePic; }catch(e){}
+try{ window.download = download; }catch(e){}
+try{ window.drawBackground = drawBackground; }catch(e){}
+try{ window.encodeBmp = encodeBmp; }catch(e){}
+try{ window.encodeImage = encodeImage; }catch(e){}
+try{ window.encodePic = encodePic; }catch(e){}
+try{ window.evPoint = evPoint; }catch(e){}
+try{ window.fillBase = fillBase; }catch(e){}
+try{ window.freshState = freshState; }catch(e){}
+try{ window.hexToArgb = hexToArgb; }catch(e){}
+try{ window.i = i; }catch(e){}
+try{ window.loadImageFile = loadImageFile; }catch(e){}
+try{ window.loadSaved = loadSaved; }catch(e){}
+try{ window.mark = mark; }catch(e){}
+try{ window.openEditor = openEditor; }catch(e){}
+try{ window.r = r; }catch(e){}
+try{ window.refreshSelMeta = refreshSelMeta; }catch(e){}
+try{ window.renderBgView = renderBgView; }catch(e){}
+try{ window.renderEditor = renderEditor; }catch(e){}
+try{ window.renderList = renderList; }catch(e){}
+try{ window.renderPreview = renderPreview; }catch(e){}
+try{ window.rgba = rgba; }catch(e){}
+try{ window.scheduleSave = scheduleSave; }catch(e){}
+try{ window.setState = setState; }catch(e){}
+try{ window.setupDeviceTab = setupDeviceTab; }catch(e){}
+try{ window.t = t; }catch(e){}
+try{ window.toast = toast; }catch(e){}
+})();
+</script>
+</body>
+</html>

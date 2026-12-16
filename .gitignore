@@ -1,0 +1,26 @@
+# 构建产物
+*.apk
+*.idsig
+*.zip
+build/
+out/
+
+# 签名材料（务必不要提交）
+*.keystore
+*.jks
+*.p12
+keystore.properties
+
+# 第三方表盘素材与原始分析资料（含他人作品）
+压缩文件.zip
+*.k2pic
+*.pic
+*.bmp
+03-docs/压缩包内容分析报告.md
+
+# 编辑器临时文件
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
