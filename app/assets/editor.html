@@ -85,6 +85,15 @@
     background:#222834;color:#fff;padding:9px 14px;border-radius:8px;font-size:12px;opacity:0;
     pointer-events:none;transition:.2s;z-index:9}
   .toast.on{opacity:1}
+  .font-item{border:1px solid var(--line);border-radius:9px;background:var(--card2);padding:9px 10px;margin-bottom:8px}
+  .font-item.on{border-color:var(--accent);background:rgba(77,163,255,.12)}
+  .font-head{display:flex;align-items:baseline;gap:8px;margin-bottom:5px}
+  .font-head .fn{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+  .font-head .fh{font-size:11px;color:var(--dim)}
+  .font-head .fu{flex:1;min-width:0;text-align:right;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .font-item canvas{display:block;width:100%;height:auto;aspect-ratio:15/4;border-radius:6px;background:#11141a;border:1px solid var(--line)}
+  .font-item .btn{margin-top:7px;padding:8px;font-size:12.5px}
+  .font-item .btn:disabled{opacity:.55}
 </style>
 </head>
 <body>
@@ -103,6 +112,7 @@
 <div class="tabs">
   <button data-tab="el" class="on">元素</button>
   <button data-tab="bg">背景</button>
+  <button data-tab="font">字体</button>
   <button data-tab="out">导出</button>
   <button data-tab="dev" id="tab-dev" hidden>设备</button>
 </div>
@@ -148,6 +158,18 @@
     </div>
     <p class="note" id="sp-state">未导入：一键写入会跳过开机图案</p>
   </div>
+</section>
+
+<!-- 字体 -->
+<section class="panel" id="p-font">
+  <div class="card">
+    <h2>字体（固件内置 7 档）</h2>
+    <label class="f" for="font-el">套用给哪个元素</label>
+    <select id="font-el"></select>
+    <div id="font-list" style="margin-top:10px"></div>
+  </div>
+  <p class="note">K2 的字体是固件内置点阵字库，没有单独的字库文件可导入或烧录；每个元素用哪一档字体，只作为 1 个字节存在 400 字节表盘参数 .pic 里，随「写入表盘参数 / 一键写入」一起写进设备。</p>
+  <p class="note">预览按 240×240 画布和已反标定的步进近似绘制，实机点阵字形会有细微差异。</p>
 </section>
 
 <!-- 导出 -->
@@ -274,7 +296,7 @@
   <div class="grid g3">
     <div><label class="f">X</label><input type="number" id="in-x" step="1"></div>
     <div><label class="f">顶部 Y</label><input type="number" id="in-y" step="1"></div>
-    <div><label class="f">字号</label><select id="in-font"></select></div>
+    <div><label class="f">字体</label><select id="in-font"></select></div>
     <div id="precision-wrap"><label class="f">小数位</label><select id="in-precision"></select></div>
     <div><label class="f">颜色</label><input type="color" id="in-color"></div>
     <div><label class="f">不透明度</label><input type="number" id="in-alpha" min="0" max="255" step="1"></div>
@@ -528,11 +550,71 @@ function renderEditor(){
   $('#in-alpha').value = (el.color >>> 24) & 255;
 }
 
+/* ---------- 字体面板 ---------- */
+let fontBuilt = false;
+function fontTarget(){
+  return S.els[S.selected] || S.els[0];
+}
+function renderFontTab(){
+  const sel = $('#font-el'), box = $('#font-list');
+  if (!sel || !box) return;
+  const tgt = fontTarget();
+  if (sel.options.length !== S.els.length){
+    sel.innerHTML = S.els.map(e => `<option value="${e.index}">第 ${e.index+1} 项 · ${e.name}</option>`).join('');
+    sel.value = tgt.index;
+  } else if (document.activeElement !== sel || +sel.value !== tgt.index) {
+    sel.value = tgt.index;
+  }
+  const isIconTgt = isIcon(tgt.index);
+  if (!fontBuilt){
+    box.innerHTML = FONT_NAMES.map((name,i) => `
+      <div class="font-item" data-f="${i}">
+        <div class="font-head"><span class="fn">${name}</span><span class="fh">索引 ${i} · ${FONT_HEIGHTS[i]} px</span><span class="fu"></span></div>
+        <canvas width="240" height="64"></canvas>
+        <button class="btn font-apply" type="button">用这个字体</button>
+      </div>`).join('');
+    box.querySelectorAll('.font-item').forEach(item => {
+      const fi = +item.dataset.f;
+      item.querySelector('.font-apply').addEventListener('click', () => {
+        const el = fontTarget();
+        if (isIcon(el.index)) return toast('箭头 / 旋转是图标，不使用字体');
+        el.font = fi;
+        commit();
+        renderFontTab();
+        toast(`${el.name} 字体已设为 ${FONT_NAMES[fi]}（随表盘参数写入）`);
+      });
+    });
+    fontBuilt = true;
+  }
+  box.querySelectorAll('.font-item').forEach(item => {
+    const fi = +item.dataset.f;
+    const cv = item.querySelector('canvas');
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#11141a';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#e8ecf3';
+    const h = FONT_HEIGHTS[fi];
+    drawDialText(ctx, '5.000 V', 8, Math.round((cv.height - h) / 2), h);
+    const users = S.els.filter(e => e.enabled && !isIcon(e.index) && e.font === fi).map(e => e.name);
+    item.querySelector('.fu').textContent = users.length ? '用于：' + users.join('、') : '未使用';
+    const on = !isIconTgt && tgt.font === fi;
+    item.classList.toggle('on', on);
+    const btn = item.querySelector('.font-apply');
+    btn.disabled = isIconTgt ? true : on;
+    btn.textContent = isIconTgt ? '图标元素不使用字体' : (on ? '当前正在使用' : `设为「${tgt.name}」的字体`);
+  });
+}
+$('#font-el').addEventListener('change', e => {
+  const i = +e.target.value;
+  if (S.els[i]) { S.selected = i; commit(); renderFontTab(); }
+});
+
 /* ---------- 提交 ---------- */
 let saveTimer = 0;
 function commit(){
   S.bg.ox = S.bg.ox || 0;
-  renderPreview(); renderBgView(); renderList(); scheduleSave();
+  renderPreview(); renderBgView(); renderList(); renderFontTab(); scheduleSave();
 }
 function scheduleSave(){
   clearTimeout(saveTimer);
@@ -602,7 +684,7 @@ function encodePic(){
     if (i > 16) continue;
     const o = 4 + i*10;
     if (el.enabled && !isIcon(i) && !(el.font >= 0 && el.font <= 6))
-      throw new Error(`${el.name} 字号无效`);
+      throw new Error(`${el.name} 字体无效`);
     dv.setUint32(o, el.color >>> 0, true);
     dv.setInt16(o+4, el.x|0, true);
     dv.setInt16(o+6, el.top|0, true);
@@ -1084,6 +1166,7 @@ document.querySelectorAll('.tabs button').forEach(btn => {
     document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
     $('#p-' + btn.dataset.tab).classList.add('on');
     if (btn.dataset.tab === 'bg') renderBgView();
+    if (btn.dataset.tab === 'font') renderFontTab();
     if (btn.dataset.tab !== 'el') {
       editorOpen = false;
       $('#editor').classList.remove('on');
