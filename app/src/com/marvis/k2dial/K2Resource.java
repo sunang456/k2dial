@@ -68,7 +68,7 @@ public class K2Resource {
             int font = data[o + 9] & 0xFF;
             if (enabled != 0 && enabled != 1) throw new IOException("元素 " + (i + 1) + " 开关无效");
             if (i != 13 && i != 14 && enabled == 1 && font >= FONT_HEIGHTS.length) {
-                throw new IOException("元素 " + (i + 1) + " 字号无效");
+                throw new IOException("元素 " + (i + 1) + " 字体无效");
             }
             if (enabled == 1 && i < PRECISION.length && PRECISION[i] != null) {
                 int[] pf = PRECISION[i];
